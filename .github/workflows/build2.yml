@@ -25,6 +25,14 @@ jobs:
           grep -n "exportSchema" KhaznaDocs/app/src/main/java/com/khazna/docs/data/Db.kt
           grep -c "schemaLocation" KhaznaDocs/app/build.gradle.kts || true
 
+      - name: Rewrite and check file_paths.xml
+        run: |
+          mkdir -p KhaznaDocs/app/src/main/res/xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths>' '    <files-path name="documents" path="documents/" />' '    <cache-path name="camera" path="camera/" />' '</paths>' > KhaznaDocs/app/src/main/res/xml/file_paths.xml
+          cat -A KhaznaDocs/app/src/main/res/xml/file_paths.xml
+          python3 -c "import xml.dom.minidom as m;m.parse('KhaznaDocs/app/src/main/res/xml/file_paths.xml');print('xml ok')"
+          for f in KhaznaDocs/app/src/main/res/*/*.xml KhaznaDocs/app/src/main/AndroidManifest.xml; do python3 -c "import sys,xml.dom.minidom as m;m.parse(sys.argv[1])" "$f" || echo "BAD XML: $f"; done
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
