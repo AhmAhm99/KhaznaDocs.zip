@@ -39,6 +39,9 @@ jobs:
       - name: Apply background saving
         run: python3 bg_patch.py KhaznaDocs
 
+      - name: Apply intro screen
+        run: python3 intro_patch.py KhaznaDocs
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
