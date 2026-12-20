@@ -1,0 +1,66 @@
+name: Build Android v2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create project files
+        run: |
+          bash part1.sh
+          bash part2.sh
+          bash part3.sh
+          bash part4.sh
+          bash part5.sh
+
+      - name: Fix Room schema export
+        run: |
+          sed -i 's/exportSchema = true/exportSchema = false/' KhaznaDocs/app/src/main/java/com/khazna/docs/data/Db.kt
+          sed -i '/^ksp {/,/^}/d' KhaznaDocs/app/build.gradle.kts
+          rm -rf KhaznaDocs/app/schemas
+          grep -n "exportSchema" KhaznaDocs/app/src/main/java/com/khazna/docs/data/Db.kt
+          grep -c "schemaLocation" KhaznaDocs/app/build.gradle.kts || true
+
+      - name: Rewrite and check file_paths.xml
+        run: |
+          mkdir -p KhaznaDocs/app/src/main/res/xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths>' '    <files-path name="documents" path="documents/" />' '    <cache-path name="camera" path="camera/" />' '</paths>' > KhaznaDocs/app/src/main/res/xml/file_paths.xml
+          cat -A KhaznaDocs/app/src/main/res/xml/file_paths.xml
+          python3 -c "import xml.dom.minidom as m;m.parse('KhaznaDocs/app/src/main/res/xml/file_paths.xml');print('xml ok')"
+          for f in KhaznaDocs/app/src/main/res/*/*.xml KhaznaDocs/app/src/main/AndroidManifest.xml; do python3 -c "import sys,xml.dom.minidom as m;m.parse(sys.argv[1])" "$f" || echo "BAD XML: $f"; done
+
+      - name: Apply English translation
+        run: python3 lang_patch.py KhaznaDocs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+          cache-disabled: true
+
+      - name: Build debug APK and release AAB
+        working-directory: KhaznaDocs
+        run: gradle assembleDebug bundleRelease --no-daemon --no-build-cache
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: khazna-debug-apk
+          path: KhaznaDocs/app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: khazna-release-aab-unsigned
+          path: KhaznaDocs/app/build/outputs/bundle/release/*.aab
